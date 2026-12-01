@@ -30,6 +30,7 @@ import (
 	informers "github.com/EdgeNet-project/edgenet/pkg/generated/informers/externalversions/core/v1alpha1"
 	listers "github.com/EdgeNet-project/edgenet/pkg/generated/listers/core/v1alpha1"
 	"github.com/EdgeNet-project/edgenet/pkg/multitenancy"
+	"github.com/EdgeNet-project/edgenet/pkg/quota/overlay"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -467,7 +468,14 @@ func (c *Controller) checkResourceQuota(sliceclaimResourceLimits corev1.Resource
 				}
 			}
 		}
-		for key, value := range parentResourceQuota.Spec.Hard {
+		// Check against the assigned quota, which does not include quota
+		// that is temporarily borrowed or lent by the reallocation controller.
+		parentAssigned, err := overlay.Assigned(parentResourceQuota)
+		if err != nil {
+			klog.Infoln(err)
+			return false
+		}
+		for key, value := range parentAssigned {
 			availableQuota := value.DeepCopy()
 			if _, elementExists := resourceDemandList[key]; elementExists {
 				if availableQuota.Cmp(resourceDemandList[key]) == -1 {

@@ -31,6 +31,7 @@ import (
 	informers "github.com/EdgeNet-project/edgenet/pkg/generated/informers/externalversions/core/v1alpha1"
 	listers "github.com/EdgeNet-project/edgenet/pkg/generated/listers/core/v1alpha1"
 	"github.com/EdgeNet-project/edgenet/pkg/multitenancy"
+	"github.com/EdgeNet-project/edgenet/pkg/quota/overlay"
 
 	"github.com/google/uuid"
 
@@ -538,8 +539,8 @@ func (c *Controller) processSubNamespace(subnamespaceCopy *corev1alpha1.SubNames
 					case "workspace":
 						resourceQuota := corev1.ResourceQuota{}
 						resourceQuota.SetName("sub-quota")
-						resourceQuota.Spec = corev1.ResourceQuotaSpec{
-							Hard: remainingQuotaResourceList,
+						if err := overlay.SetAssigned(&resourceQuota, remainingQuotaResourceList); err != nil {
+							klog.Infoln(err)
 						}
 						if _, err := c.kubeclientset.CoreV1().ResourceQuotas(childNameHashed).Create(context.TODO(), resourceQuota.DeepCopy(), metav1.CreateOptions{}); err != nil {
 							if errors.IsAlreadyExists(err) {
@@ -551,7 +552,14 @@ func (c *Controller) processSubNamespace(subnamespaceCopy *corev1alpha1.SubNames
 									c.updateStatus(context.TODO(), subnamespaceCopy)
 									return
 								}
-								remainingChildResourceQuota.Spec.Hard = remainingQuotaResourceList
+								if err := overlay.SetAssigned(remainingChildResourceQuota, remainingQuotaResourceList); err != nil {
+									c.recorder.Event(subnamespaceCopy, corev1.EventTypeWarning, failureApplied, messageApplyFail)
+									subnamespaceCopy.Status.State = corev1alpha1.StatusFailed
+									subnamespaceCopy.Status.Message = failureApplied
+									c.updateStatus(context.TODO(), subnamespaceCopy)
+									klog.Infoln(err)
+									return
+								}
 								if _, err := c.kubeclientset.CoreV1().ResourceQuotas(childNameHashed).Update(context.TODO(), remainingChildResourceQuota, metav1.UpdateOptions{}); err != nil {
 									c.recorder.Event(subnamespaceCopy, corev1.EventTypeWarning, failureApplied, messageApplyFail)
 									subnamespaceCopy.Status.State = corev1alpha1.StatusFailed
@@ -719,7 +727,12 @@ func (c *Controller) reconcileWithChildQuota(subnamespaceCopy *corev1alpha1.SubN
 		if err != nil {
 			return remainingQuotaResourceList, true, false
 		}
-		childQuotaResourceList = currentChildResourceQuota.Spec.Hard
+		// Compare with the assigned quota, not hard, so that a reallocation
+		// adjustment does not look like a mismatch.
+		if overlay.InSync(currentChildResourceQuota, remainingQuotaResourceList) {
+			return nil, true, true
+		}
+		return remainingQuotaResourceList, true, false
 	}
 
 	if len(remainingQuotaResourceList) != len(childQuotaResourceList) {
@@ -791,22 +804,16 @@ func (c *Controller) reconcileWithParentQuota(subnamespaceCopy *corev1alpha1.Sub
 		return nil, false
 	}
 
-	if len(remainingQuotaResourceList) != len(currentParentResourceQuota.Spec.Hard) {
-		currentParentResourceQuota.Spec.Hard = remainingQuotaResourceList
-		return currentParentResourceQuota, false
+	// The remaining quota is the parent's assigned quota q(v). Compare and
+	// write it through the overlay, so that a reallocation adjustment is kept.
+	if overlay.InSync(currentParentResourceQuota, remainingQuotaResourceList) {
+		return nil, true
 	}
-	for resourceName, remainingQuantity := range remainingQuotaResourceList {
-		if childQuantity, elementExists := currentParentResourceQuota.Spec.Hard[resourceName]; elementExists {
-			if !remainingQuantity.Equal(childQuantity) {
-				currentParentResourceQuota.Spec.Hard = remainingQuotaResourceList
-				return currentParentResourceQuota, false
-			}
-		} else {
-			currentParentResourceQuota.Spec.Hard = remainingQuotaResourceList
-			return currentParentResourceQuota, false
-		}
+	if err := overlay.SetAssigned(currentParentResourceQuota, remainingQuotaResourceList); err != nil {
+		klog.Infoln(err)
+		return nil, false
 	}
-	return nil, true
+	return currentParentResourceQuota, false
 }
 
 func (c *Controller) partitionParentQuota(subnamespaceCopy *corev1alpha1.SubNamespace, parentNamespace *corev1.Namespace) bool {
@@ -916,15 +923,31 @@ func (c *Controller) validateChildOwnership(parentNamespace *corev1.Namespace, m
 }
 
 func (c *Controller) returnParentResourceQuota(subnamespaceCopy *corev1alpha1.SubNamespace, parentResourceQuota *corev1.ResourceQuota) bool {
+	// The child's allocation goes back to the parent's assigned quota; the
+	// parent's reallocation adjustment, if any, is kept.
+	parentAssigned, err := overlay.Assigned(parentResourceQuota)
+	if err != nil {
+		klog.Infoln(err)
+		c.recorder.Event(subnamespaceCopy, corev1.EventTypeWarning, failureUpdate, messageUpdateFail)
+		subnamespaceCopy.Status.State = corev1alpha1.StatusFailed
+		subnamespaceCopy.Status.Message = messageUpdateFail
+		return false
+	}
 	returnedQuota := make(map[corev1.ResourceName]resource.Quantity)
-	for key, value := range parentResourceQuota.Spec.Hard {
+	for key, value := range parentAssigned {
 		remainingQuota := value.DeepCopy()
 		remainingQuota.Add(subnamespaceCopy.RetrieveQuantity(key))
 		returnedQuota[key] = remainingQuota
 	}
 
 	parentResourceQuotaCopy := parentResourceQuota.DeepCopy()
-	parentResourceQuotaCopy.Spec.Hard = returnedQuota
+	if err := overlay.SetAssigned(parentResourceQuotaCopy, returnedQuota); err != nil {
+		klog.Infoln(err)
+		c.recorder.Event(subnamespaceCopy, corev1.EventTypeWarning, failureUpdate, messageUpdateFail)
+		subnamespaceCopy.Status.State = corev1alpha1.StatusFailed
+		subnamespaceCopy.Status.Message = messageUpdateFail
+		return false
+	}
 	if _, err := c.kubeclientset.CoreV1().ResourceQuotas(parentResourceQuota.GetNamespace()).Update(context.TODO(), parentResourceQuotaCopy, metav1.UpdateOptions{}); err != nil {
 		c.recorder.Event(subnamespaceCopy, corev1.EventTypeWarning, failureUpdate, messageUpdateFail)
 		subnamespaceCopy.Status.State = corev1alpha1.StatusFailed

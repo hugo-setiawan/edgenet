@@ -19,7 +19,6 @@ package tenantresourcequota
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"sync"
 	"time"
 
@@ -30,6 +29,7 @@ import (
 	informers "github.com/EdgeNet-project/edgenet/pkg/generated/informers/externalversions/core/v1alpha1"
 	listers "github.com/EdgeNet-project/edgenet/pkg/generated/listers/core/v1alpha1"
 	"github.com/EdgeNet-project/edgenet/pkg/multitenancy"
+	"github.com/EdgeNet-project/edgenet/pkg/quota/overlay"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -329,8 +329,9 @@ func (c *Controller) processTenantResourceQuota(tenantResourceQuotaCopy *corev1a
 			// The initial resource quota in the core namespace is equal to the defined tenant resource quota.
 			resourceQuota := corev1.ResourceQuota{}
 			resourceQuota.Name = "core-quota"
-			resourceQuota.Spec = corev1.ResourceQuotaSpec{
-				Hard: tenantResourceQuotaCopy.Spec.Claim["initial"].ResourceList,
+			// The claim is the assigned quota; hard is derived from it by the overlay.
+			if err := overlay.SetAssigned(&resourceQuota, tenantResourceQuotaCopy.Spec.Claim["initial"].ResourceList); err != nil {
+				klog.Infoln(err)
 			}
 			if _, err := c.kubeclientset.CoreV1().ResourceQuotas(tenantResourceQuotaCopy.GetName()).Create(context.TODO(), resourceQuota.DeepCopy(), metav1.CreateOptions{}); err != nil && !errors.IsAlreadyExists(err) {
 				c.recorder.Event(tenantResourceQuotaCopy, corev1.EventTypeWarning, corev1alpha1.StatusFailed, messageNotFound)
@@ -417,8 +418,13 @@ func (c *Controller) tuneResourceQuota(namespace, namespaceKind string, remainin
 		if !isQuotaSufficient {
 			c.edgenetclientset.CoreV1alpha1().SubNamespaces(namespace).Delete(context.TODO(), lastInSubnamespace, metav1.DeleteOptions{})
 		}
-		if !reflect.DeepEqual(remainingQuotaResourceList, resourceQuota.Spec.Hard) {
-			resourceQuota.Spec.Hard = remainingQuotaResourceList
+		// The remaining quota is the assigned quota q(v). Compare against the
+		// overlay rather than hard, so that a reallocation adjustment is kept.
+		if !overlay.InSync(resourceQuota, remainingQuotaResourceList) {
+			if err := overlay.SetAssigned(resourceQuota, remainingQuotaResourceList); err != nil {
+				klog.Infoln(err)
+				return !isQuotaSufficient, true
+			}
 			if _, err := c.kubeclientset.CoreV1().ResourceQuotas(namespace).Update(context.TODO(), resourceQuota, metav1.UpdateOptions{}); err != nil {
 				return !isQuotaSufficient, true
 			}
