@@ -1,0 +1,110 @@
+# Dynamic quota reallocation controller. Apply on top of multi-tenancy.yaml
+# for the dynamic configuration; leave it out for the static baseline.
+# Before deleting it, run the controller once with --reset so that no
+# adjustment stays on the quotas.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  labels:
+    app: edgenet
+    component: quotareallocation
+  name: quotareallocation
+  namespace: edgenet
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app: edgenet
+    component: quotareallocation
+  name: edgenet:service:quotareallocation
+rules:
+- apiGroups: [""]
+  resources: ["resourcequotas"]
+  verbs: ["get", "list", "watch", "update"]
+- apiGroups: [""]
+  resources: ["namespaces", "pods"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: [""]
+  resources: ["pods/eviction"]
+  verbs: ["create"]
+- apiGroups: ["apps"]
+  resources: ["replicasets"]
+  verbs: ["get", "list", "watch", "patch"]
+- apiGroups: ["apps"]
+  resources: ["statefulsets"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: [""]
+  resources: ["events"]
+  verbs: ["create", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  labels:
+    app: edgenet
+    component: quotareallocation
+  name: edgenet:service:quotareallocation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edgenet:service:quotareallocation
+subjects:
+- kind: ServiceAccount
+  name: quotareallocation
+  namespace: edgenet
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: edgenet
+    component: quotareallocation
+  name: quotareallocation
+  namespace: edgenet
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: edgenet
+      component: quotareallocation
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: edgenet
+        component: quotareallocation
+    spec:
+      containers:
+      - command:
+        - ./quotareallocation
+        - --interval=5s
+        - --resources=cpu,memory
+        - --headroom=0
+        - --tenant-first=true
+        - --cross-tenant=true
+        - --evict=true
+        - --nudge=true
+        # TODO: point at the registry used for the experiment images.
+        image: edgenetio/quotareallocation:dev
+        imagePullPolicy: Always
+        name: quotareallocation
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "128Mi"
+            cpu: "100m"
+      priorityClassName: system-cluster-critical
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: ""
+      serviceAccountName: quotareallocation
+      tolerations:
+      - key: CriticalAddonsOnly
+        operator: Exists
+      - effect: NoSchedule
+        key: node-role.kubernetes.io/control-plane
+      - effect: NoSchedule
+        key: node.kubernetes.io/unschedulable
