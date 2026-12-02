@@ -1,0 +1,19 @@
+{
+  "_comment": "Table I of access.tex. q is per namespace (excludes children). CPU in millicores, memory in MiB. Memory quota is 2q GiB.",
+  "profiles": {
+    "cpu": {"cpu_m": 500, "mem_mi": 512},
+    "mem": {"cpu_m": 250, "mem_mi": 1024}
+  },
+  "namespaces": [
+    {"name": "a",   "tenant": "A", "parent": null, "q_cpu_m": 2000, "q_mem_mi": 4096, "profile": "cpu"},
+    {"name": "a1",  "tenant": "A", "parent": "a",  "q_cpu_m": 3000, "q_mem_mi": 6144, "profile": "mem"},
+    {"name": "a2",  "tenant": "A", "parent": "a",  "q_cpu_m": 2000, "q_mem_mi": 4096, "profile": "cpu"},
+    {"name": "a21", "tenant": "A", "parent": "a2", "q_cpu_m": 2000, "q_mem_mi": 4096, "profile": "mem"},
+    {"name": "b",   "tenant": "B", "parent": null, "q_cpu_m": 2000, "q_mem_mi": 4096, "profile": "mem"},
+    {"name": "b1",  "tenant": "B", "parent": "b",  "q_cpu_m": 3000, "q_mem_mi": 6144, "profile": "cpu"},
+    {"name": "b2",  "tenant": "B", "parent": "b",  "q_cpu_m": 3000, "q_mem_mi": 6144, "profile": "mem"},
+    {"name": "c",   "tenant": "C", "parent": null, "q_cpu_m": 3000, "q_mem_mi": 6144, "profile": "cpu"},
+    {"name": "c1",  "tenant": "C", "parent": "c",  "q_cpu_m": 2000, "q_mem_mi": 4096, "profile": "mem"},
+    {"name": "c2",  "tenant": "C", "parent": "c",  "q_cpu_m": 2000, "q_mem_mi": 4096, "profile": "cpu"}
+  ]
+}

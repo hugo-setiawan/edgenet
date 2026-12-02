@@ -1,0 +1,95 @@
+# Experiments
+
+Benchmark harness for Section V of `access.tex`. Python 3.10+, standard library only. Run every command from this folder.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `hierarchy/hierarchy.json` | Table I: q per namespace, pod profiles |
+| `scenarios/S1–S3.csv` | Replicas per namespace per minute (`bench.scenarios`) |
+| `bench/generate.py` | Workload generator: one Deployment per namespace → `demand.csv`, `run.json` |
+| `bench/collect.py` | Collector: ResourceQuota samples → `quota.csv` |
+| `bench/metrics.py` | QSR, QUR, UDR, R_t, checks, reclaim → `summary.json` |
+| `bench/aggregate.py` | Mean ± sd over runs → `aggregate.json`, `results_table.tex` |
+| `bench/synth.py` | Ideal static run, without a cluster |
+| `tests/` | Unit tests with hand-computed values |
+
+## Commands
+
+```bash
+python3 -m unittest discover -s tests -t .          # tests
+python3 -m bench.scenarios                          # regenerate S1–S3 (60 min)
+python3 -m bench.scenarios --out /tmp/short --minutes 10 --period 5   # short run
+
+# one run (collector first, generator 1 min later, collector 2 min after)
+RUN=results/static/S1/run01
+python3 -m bench.collect --namespaces namespaces.json --out $RUN --interval 5 --duration 3780 &
+sleep 60
+python3 -m bench.generate --scenario scenarios/S1.csv --namespaces namespaces.json --config static --out $RUN
+wait
+python3 -m bench.metrics $RUN
+
+python3 -m bench.aggregate results                  # all runs → table rows
+
+# predicted static baseline, no cluster
+python3 -m bench.synth --scenario scenarios/S1.csv --out results/predicted/static/S1/run01
+python3 -m bench.metrics results/predicted/static/S1/run01
+```
+
+`namespaces.json` maps logical names to real namespaces. It will be written by the hierarchy setup (not built yet):
+
+```json
+{"a":  {"namespace": "tenant-a",    "quota": "core-quota"},
+ "a1": {"namespace": "a1-197803d8", "quota": "sub-quota"}}
+```
+
+## File formats
+
+Units: CPU in millicores, memory in MiB. Timestamps are Unix seconds. Namespaces use logical names (`a`, `a1`, …).
+
+- `run.json`: scenario, config, start, end, minutes, minute_seconds, scales.
+- `demand.csv`: `timestamp, namespace, desired_replicas, cpu_per_replica_m, mem_per_replica_mi`. One row per namespace per minute.
+- `quota.csv`: `timestamp, namespace, hard_*, used_*, assigned_*, pending_pods`. `hard` = q̂, `used` = A, `assigned` = q (annotation `quota.edge-net.io/assigned`, or `hard` when it's missing). `pending_pods` = unschedulable pods.
+- `summary.json`: metrics per resource, checks, reclaim times.
+
+## Quota scaling
+
+`--cpu-scale` and `--mem-scale` divide all quotas and pod requests. Replica counts stay the same, and so do the metrics, since they're ratios. The scaled values must be whole millicores and MiB:
+
+| cpu-scale | CPU profile / mem profile | Total CPU |
+|---|---|---|
+| 1 | 500m / 250m | 24 |
+| 2 | 250m / 125m | 12 |
+| 5 | 100m / 50m | 4.8 |
+| 10 | 50m / 25m | 2.4 |
+
+4 is not allowed for CPU (250m / 4 = 62.5m). Memory: 2 or 4 (4 → 128Mi / 256Mi, 12 GiB total).
+
+Pass the same scales to `generate` and `synth`. The hierarchy setup must also write scaled quotas.
+
+## Notes
+
+- A comes from ResourceQuota `used`. It goes up when a pod is **created** (admitted), not when it's running. So startup time doesn't show up in A, UDR or reclaim time. That matches the paper's definition of admitted.
+- `pending_pods` > 0 means nodes are full, and `used` then counts pods that aren't running. A run with pending samples should be thrown out.
+- UDR clips `D − A` at 0. A can briefly be above D after a scale-down, and `a_above_d` counts how often.
+- Rounding in the scenarios is half-up (Python's `round()` rounds halves to even).
+- Deployments use `terminationGracePeriodSeconds: 0`, so scale-down isn't delayed.
+
+## Differences from IMPLEMENTATION_PLAN.md
+
+- The generator and collector are in Python (stdlib + kubectl), not in a Go module. That's enough at a 5 s interval. Port them to Go if kubectl overhead turns out to matter.
+- Collector not done yet: `quota_changes.csv`, `evictions.csv`, `overhead.csv` (B4.4).
+- Not done yet: hierarchy setup/teardown, `run_one.sh` / `run_all.sh`, figures.
+
+## Log
+
+- **2026-11-26** Harness template. 24 unit tests pass. Smoke test on kind (tenant A only, S1 with 6 min × 20 s, interval 2 s): the measured static run matches `bench.synth` exactly (CPU QUR 63.0%, UDR 16.0%). Predicted static baseline for the full hierarchy:
+
+  | | CPU QUR | CPU UDR | Mem QUR | Mem UDR | Recoverable (CPU / mem, % of demand) |
+  |---|---|---|---|---|---|
+  | S1 | 62.5 | 16.7 | 62.5 | 16.7 | 11.1 / 11.1 |
+  | S2 | 39.6 | 17.4 | 39.6 | 19.1 | 10.1 / 8.3 |
+  | S3 | 58.9 | 12.4 | 59.9 | 14.8 | 6.2 / 11.9 |
+
+  "Recoverable" is ΣR_t / ΣD: the most that reallocation can lower UDR below static.
