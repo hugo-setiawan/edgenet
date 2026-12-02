@@ -1,0 +1,68 @@
+{
+  "source": "Alibaba cluster-trace-v2018 container_usage",
+  "window_start_s": 172800,
+  "window_s": 86400,
+  "minutes": 60,
+  "namespaces": {
+    "a": {
+      "app_du": "app_141",
+      "mean_cores": 975.018,
+      "peak_to_mean": 1.349,
+      "trough_to_mean": 0.524
+    },
+    "a1": {
+      "app_du": "app_3632",
+      "mean_cores": 308.377,
+      "peak_to_mean": 1.559,
+      "trough_to_mean": 0.364
+    },
+    "a2": {
+      "app_du": "app_9741",
+      "mean_cores": 95.126,
+      "peak_to_mean": 2.257,
+      "trough_to_mean": 0.525
+    },
+    "a21": {
+      "app_du": "app_2965",
+      "mean_cores": 172.308,
+      "peak_to_mean": 1.151,
+      "trough_to_mean": 0.803
+    },
+    "b": {
+      "app_du": "app_442",
+      "mean_cores": 378.401,
+      "peak_to_mean": 1.221,
+      "trough_to_mean": 0.639
+    },
+    "b1": {
+      "app_du": "app_7475",
+      "mean_cores": 72.277,
+      "peak_to_mean": 1.588,
+      "trough_to_mean": 0.845
+    },
+    "b2": {
+      "app_du": "app_4038",
+      "mean_cores": 461.628,
+      "peak_to_mean": 1.481,
+      "trough_to_mean": 0.497
+    },
+    "c": {
+      "app_du": "app_2413",
+      "mean_cores": 135.81,
+      "peak_to_mean": 1.312,
+      "trough_to_mean": 0.531
+    },
+    "c1": {
+      "app_du": "app_4265",
+      "mean_cores": 72.778,
+      "peak_to_mean": 1.144,
+      "trough_to_mean": 0.89
+    },
+    "c2": {
+      "app_du": "app_4456",
+      "mean_cores": 297.617,
+      "peak_to_mean": 1.431,
+      "trough_to_mean": 0.531
+    }
+  }
+}

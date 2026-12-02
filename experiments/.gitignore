@@ -1,2 +1,4 @@
 results/
 __pycache__/
+traces/alibaba-v2018/
+traces/tools/aggusage/aggusage

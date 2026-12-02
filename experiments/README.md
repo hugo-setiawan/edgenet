@@ -93,3 +93,10 @@ Pass the same scales to `generate` and `synth`. The hierarchy setup must also wr
   | S3 | 58.9 | 12.4 | 59.9 | 14.8 | 6.2 / 11.9 |
 
   "Recoverable" is ΣR_t / ΣD: the most that reallocation can lower UDR below static.
+- **2026-12-01** (branch `quota-realloc-core`) M2–M4 code without cluster tests:
+  - `pkg/quota/realloc`: algorithm A2. R1–R12 + property test (20 000 random instances) pass. Benchmark on this laptop: 7.6 µs / 57 µs / 0.66 ms / 9.6 ms per round for 10 / 100 / 1 000 / 10 000 namespaces (one resource).
+  - `pkg/quota/overlay` + EdgeNet TRQ, subnamespace and sliceclaim controllers write/read `hard` only through the overlay. Old controller tests pass unchanged; new overlay tests pass.
+  - `pkg/controller/core/v1alpha1/quotareallocation`, `cmd/quotareallocation`, image, `build/yamls/kubernetes/quota-reallocation.yaml`. Fake-client tests C1–C6, C8, C10, E1–E6, V1/V2/V4 pass.
+  - Differs from the plan: eviction applies to namespaces that were borrowing **before** the round (a borrower whose new δ is 0 can still lose pods); no Kubernetes Events yet, only logs; the nudge is not verified (K13).
+  - Not done: kind e2e (L3), hierarchy setup (B3) with the overlay annotations, image build/push.
+- **2026-12-02** Trace-driven scenario S1T from the Alibaba cluster-trace-v2018 (`bench/trace.py`, `traces/tools/`). `container_usage` (29 GB) is streamed through `traces/tools/aggusage`; only `traces/alibaba-v2018/usage_by_app_300s.csv` (≈520 MB, gitignored) is kept. Run 1 and 2 of the aggregator were wrong (the file interleaves containers); run 3 checks out (containers per app per bucket ≤ count in `container_meta`). Window: trace day [172800, 259200) s, compressed to 60 min. Predicted static baseline (`bench.synth`): CPU QUR 67.1 %, UDR 10.4 %, recoverable 7.0 % of demand (S1: 62.5 / 16.7 / 11.1). Less is recoverable than in S1 because several apps peak at the same time of day.
