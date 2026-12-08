@@ -32,6 +32,8 @@ func main() {
 	granularityMemory := flag.String("granularity-memory", "1Mi", "Smallest memory step that is lent")
 	minStepCPU := flag.String("min-step-cpu", "0", "Ignore CPU target changes smaller than this")
 	minStepMemory := flag.String("min-step-memory", "0", "Ignore memory target changes smaller than this")
+	qps := flag.Float64("kube-api-qps", 5, "Client-side rate limit for API requests (client-go default 5)")
+	burst := flag.Int("kube-api-burst", 10, "Client-side burst for API requests (client-go default 10)")
 	dryRun := flag.Bool("dry-run", false, "Compute and log every round, write nothing")
 	reset := flag.Bool("reset", false, "Set every adjustment to 0 and exit")
 	flag.Parse()
@@ -81,6 +83,9 @@ func main() {
 		log.Println(err.Error())
 		panic(err.Error())
 	}
+	// Each quota write is a Get and an Update; at the client-go defaults a round
+	// that writes n quotas takes about 0.4 s * n.
+	config.QPS, config.Burst = float32(*qps), *burst
 	kubeclientset, err := bootstrap.CreateKubeClientset(config)
 	if err != nil {
 		log.Println(err.Error())
