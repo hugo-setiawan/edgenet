@@ -12,7 +12,16 @@ Per resource (cpu, memory), with D from demand.csv and q, q-hat, A from quota.cs
   recovered_pct = sum_t sum_v (min(A, D) - min(q, D))+ / sum_t R_t * 100
              share of R_t that was actually admitted on top of what static allows
   recoverable_pct_of_demand = sum_t R_t / sum D * 100
-             upper bound on how far reallocation can lower UDR below static
+             per-resource bound; NOT a ceiling when pods need both resources
+             (a pod blocked by memory quota also leaves its CPU demand unmet)
+Joint (per-pod) bound, under "joint" per resource:
+  static replicas  s_v = min(n_v, floor(q_cpu/c_v), floor(q_mem/m_v))
+  free pool        F_r = sum_v q_r - sum_v s_v * size_r
+  J_t(r) = max over extra replicas x_v <= n_v - s_v with
+           sum x_v c_v <= F_cpu and sum x_v m_v <= F_mem  of  sum x_v size_r(v)
+  joint.recoverable_pct_of_demand = sum_t J_t / sum D * 100
+  joint.static_udr_pct = sum (D - s*size) / sum D * 100   (predicted static UDR)
+  joint.recovered_pct  = sum_t sum_v (min(A, D) - s_v*size)+ / sum_t J_t * 100
 Checks:
   conservation_violations  instants with sum q-hat > sum q
   quota_below_total        instants with sum q-hat < sum q (round in progress)
@@ -47,6 +56,25 @@ def percentile(sorted_vals, p):
     return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (i - lo)
 
 
+def _joint_extra(groups, free, res):
+    """Max extra admitted `res` over replica groups [(count, c, m)] within free cpu/mem."""
+    best = 0.0
+    def rec(i, fc, fm, acc):
+        nonlocal best
+        if i == len(groups):
+            best = max(best, acc)
+            return
+        n, c, m = groups[i]
+        top = min(n, int(fc // c) if c > 0 else n, int(fm // m) if m > 0 else n)
+        if i == len(groups) - 1:
+            best = max(best, acc + top * (c if res == "cpu" else m))
+            return
+        for x in range(top, -1, -1):
+            rec(i + 1, fc - x * c, fm - x * m, acc + x * (c if res == "cpu" else m))
+    rec(0, free["cpu"], free["memory"], 0.0)
+    return best
+
+
 class Demand:
     """D_t(v): last logged desired replicas at or before t, times requests per replica."""
 
@@ -64,6 +92,13 @@ class Demand:
             return {"cpu": 0.0, "memory": 0.0}
         _, n, c, m = self.series[ns][i]
         return {"cpu": n * c, "memory": n * m}
+
+    def replicas(self, ns, t):
+        i = bisect.bisect_right(self.times.get(ns, []), t) - 1
+        if i < 0:
+            return 0, 0.0, 0.0
+        _, n, c, m = self.series[ns][i]
+        return n, c, m
 
     def rises(self, ns):
         s = self.series.get(ns, [])
@@ -148,6 +183,37 @@ def compute(run: dict, demand_rows: list[dict], quota_rows: list[dict], reclaim=
                 "below_100_pct": sum(v < 100 - EPS for v in qsr) / len(qsr) * 100 if qsr else None,
             },
         }
+    joint = {r: {"bound": 0.0, "extra": 0.0, "d": 0.0, "static_unmet": 0.0} for r in RESOURCES}
+    for t in in_window:
+        free = {"cpu": 0.0, "memory": 0.0}
+        groups = defaultdict(int)
+        static_rep = {}
+        for ns, row in instants[t].items():
+            n, c, m = demand.replicas(ns, t)
+            qc, qm = float(row["assigned_cpu_m"]), float(row["assigned_mem_mi"])
+            sv = min(n, int(qc // c + EPS) if c else n, int(qm // m + EPS) if m else n)
+            static_rep[ns] = (sv, c, m)
+            free["cpu"] += qc - sv * c
+            free["memory"] += qm - sv * m
+            if n > sv:
+                groups[(c, m)] += n - sv
+            for res, size in (("cpu", c), ("memory", m)):
+                d = n * size
+                joint[res]["d"] += d
+                joint[res]["static_unmet"] += d - sv * size
+                _, _, a = _sample(row, res)
+                joint[res]["extra"] += max(0.0, min(a, d) - sv * size)
+        glist = [(k, c, m) for (c, m), k in sorted(groups.items())]
+        for res in RESOURCES:
+            joint[res]["bound"] += _joint_extra(glist, free, res)
+    for res, j in joint.items():
+        out["resources"][res]["joint"] = {
+            "recoverable_total": j["bound"],
+            "recoverable_pct_of_demand": j["bound"] / j["d"] * 100 if j["d"] else None,
+            "static_udr_pct": j["static_unmet"] / j["d"] * 100 if j["d"] else None,
+            "recovered_pct": j["extra"] / j["bound"] * 100 if j["bound"] else None,
+        }
+
     checks = dict(checks)
     checks["static_valid"] = (run.get("config") != "static" or
                               checks.get("quota_moved_samples_cpu", 0) + checks.get("quota_moved_samples_memory", 0) == 0)

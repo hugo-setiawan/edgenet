@@ -131,3 +131,17 @@ class TestSynth(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestJointBound(unittest.TestCase):
+    def test_memory_limits_cpu(self):
+        from bench.metrics import _joint_extra
+        # 4 unmet replicas of 100m/256Mi, but only 512Mi free: 2 fit, CPU extra 200m
+        self.assertEqual(_joint_extra([(4, 100, 256)], {"cpu": 1000, "memory": 512}, "cpu"), 200)
+
+    def test_two_profiles_pick_best_mix(self):
+        from bench.metrics import _joint_extra
+        groups = [(3, 50, 25), (3, 25, 100)]   # cpu-heavy and memory-heavy replicas
+        free = {"cpu": 100, "memory": 200}
+        self.assertEqual(_joint_extra(groups, free, "cpu"), 100)    # 2 cpu-heavy
+        self.assertEqual(_joint_extra(groups, free, "memory"), 200)  # 2 memory-heavy
