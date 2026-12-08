@@ -1,0 +1,19 @@
+controller samples 4505 cpu_m mean 1.70 p95 5 max 29 | mem_mi mean 14.8 max 43.4
+S1 run01 752 658 0 median 0.43ms p95 266.7ms max 737ms
+S1 run02 753 675 0 median 0.38ms p95 242.2ms max 596ms
+S1 run03 752 649 0 median 0.41ms p95 280.3ms max 674ms
+S1T run01 755 269 0 median 0.36ms p95 44.3ms max 434ms
+S1T run02 755 277 0 median 0.36ms p95 41.0ms max 462ms
+S1T run03 755 256 0 median 0.43ms p95 5.5ms max 477ms
+S1_A25 run01 755 353 0 median 0.37ms p95 90.0ms max 248ms
+S1_A25 run02 755 368 0 median 0.37ms p95 122.0ms max 791ms
+S1_A25 run03 755 377 0 median 0.37ms p95 108.2ms max 514ms
+S1_A75 run01 752 796 0 median 0.40ms p95 351.5ms max 565ms
+S1_A75 run02 751 963 0 median 0.40ms p95 284.1ms max 507ms
+S1_A75 run03 751 969 0 median 0.41ms p95 306.9ms max 579ms
+S2 run01 756 42 0 median 0.34ms p95 1.0ms max 308ms
+S2 run02 756 42 0 median 0.41ms p95 1.0ms max 312ms
+S2 run03 756 52 0 median 0.33ms p95 0.8ms max 342ms
+S3 run01 756 28 0 median 0.41ms p95 0.9ms max 705ms
+S3 run02 756 16 0 median 0.36ms p95 0.8ms max 344ms
+S3 run03 756 13 0 median 0.38ms p95 0.9ms max 312ms
