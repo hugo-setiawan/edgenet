@@ -15,7 +15,7 @@ for f in multi-tenancy quota-reallocation; do
 done
 # Lending granularity scaled with the quotas (cpu-scale 10, mem-scale 4), so the
 # controller's decisions are exactly 1/s of the unscaled ones.
-sed -i -E "s#^(\\s*)- --interval=5s\$#&\\n\\1- --granularity-cpu=${GRAN_CPU:-1m}\\n\\1- --granularity-memory=${GRAN_MEM:-256Ki}#" "$OUT/quota-reallocation.yaml"
-grep -q -- '--granularity-cpu=' "$OUT/quota-reallocation.yaml" || { echo "granularity flags not added" >&2; exit 1; }
+sed -i -E "s#^(\\s*)- --interval=5s\$#&\\n\\1- --granularity-cpu=${GRAN_CPU:-1m}\\n\\1- --granularity-memory=${GRAN_MEM:-256Ki}\\n\\1- --kube-api-qps=${API_QPS:-50}\\n\\1- --kube-api-burst=${API_BURST:-100}#" "$OUT/quota-reallocation.yaml"
+grep -q -- '--kube-api-qps=' "$OUT/quota-reallocation.yaml" || { echo "controller flags not added" >&2; exit 1; }
 ! grep -q 'CONTAINER_RUNTIME' "$OUT/multi-tenancy.yaml" || { echo "CONTAINER_RUNTIME is set in multi-tenancy.yaml" >&2; exit 1; }
 grep -h 'image:' "$OUT"/*.yaml | sort -u
