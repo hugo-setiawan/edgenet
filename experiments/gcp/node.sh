@@ -6,6 +6,8 @@ set -euo pipefail
 md() { curl -sf -H 'Metadata-Flavor: Google' "http://metadata.google.internal/computeMetadata/v1/instance/attributes/$1" || true; }
 ROLE=$(md bench-role)
 K8S_MINOR=$(md k8s-minor); K8S_MINOR=${K8S_MINOR:-v1.37}
+# c1-c5 got flannel v0.28.11 from releases/latest on 2026-12-08; pinned since
+FLANNEL=$(md flannel-version); FLANNEL=${FLANNEL:-v0.28.11}
 LOG=/var/log/bench-node.log
 exec >>"$LOG" 2>&1
 echo "== $(date -Is) role=$ROLE"
@@ -61,7 +63,7 @@ cp)
     [[ $(md bench-token) =~ ^[a-z0-9]{6}\.[a-z0-9]{16}$ ]] || { echo "bad bench-token"; exit 1; }
     kubeadm init --token "$(md bench-token)" --token-ttl 0 --pod-network-cidr 10.244.0.0/16
     export KUBECONFIG=/etc/kubernetes/admin.conf
-    kubectl apply -f https://github.com/flannel-io/flannel/releases/latest/download/kube-flannel.yml
+    kubectl apply -f "https://github.com/flannel-io/flannel/releases/download/${FLANNEL}/kube-flannel.yml"
   fi
   ;;
 worker)
