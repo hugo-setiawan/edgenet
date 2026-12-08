@@ -20,8 +20,8 @@ if ! g compute networks describe "$NET" >/dev/null 2>&1; then
     --source-ranges "${SSH_RANGE:-0.0.0.0/0}"
 fi
 
-common=(--zone "$ZONE" --network "$NET" --image-family ubuntu-2404-lts-amd64
-  --image-project ubuntu-os-cloud --boot-disk-size 50GB --boot-disk-type pd-balanced
+common=(--zone "$ZONE" --network "$NET" --image-family debian-13
+  --image-project debian-cloud --boot-disk-size 50GB --boot-disk-type pd-balanced
   --no-service-account --no-scopes --metadata-from-file startup-script="$DIR/node.sh"
   --labels bench=edgenet,cluster="$NAME")
 

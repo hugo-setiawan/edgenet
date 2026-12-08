@@ -6,7 +6,7 @@ K8S_MINOR=${K8S_MINOR:-v1.37}
 [ -f /var/lib/bench-node-ready ] && exit 0
 
 swapoff -a
-modprobe overlay; modprobe br_netfilter; modprobe vhost_vsock || true
+modprobe overlay; modprobe br_netfilter; modprobe vhost_vsock 2>/dev/null || true
 cat >/etc/modules-load.d/k8s.conf <<M
 overlay
 br_netfilter
@@ -21,7 +21,7 @@ sysctl --system >/dev/null
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -yq containerd apt-transport-https ca-certificates curl gpg cpu-checker
+apt-get install -yq containerd apt-transport-https ca-certificates curl gpg
 mkdir -p /etc/containerd
 containerd config default >/etc/containerd/config.toml
 sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
