@@ -37,8 +37,16 @@ common() {
     --labels bench=edgenet
 }
 
+# Results bucket and the generator's service account, scoped to that bucket.
+bucket() {
+  local b=${BUCKET:-gs://$PROJECT-bench} sa="bench-gen@$PROJECT.iam.gserviceaccount.com"
+  g storage buckets describe "$b" >/dev/null 2>&1 || g storage buckets create "$b" --location "${GEN_ZONE%-*}" --uniform-bucket-level-access
+  g iam service-accounts describe "$sa" >/dev/null 2>&1 || g iam service-accounts create bench-gen --display-name "benchmark generator"
+  g storage buckets add-iam-policy-binding "$b" --member "serviceAccount:$sa" --role roles/storage.objectAdmin >/dev/null
+}
+
 gen() {
-  network; sshkey
+  network; sshkey; bucket
   # shellcheck disable=SC2046
   g compute instances create bench-gen --zone "$GEN_ZONE" --machine-type e2-standard-2 $(common) \
     --service-account "bench-gen@$PROJECT.iam.gserviceaccount.com" --scopes cloud-platform \
@@ -72,5 +80,6 @@ case "${1:-}" in
   gen) gen ;;
   cluster) shift; cluster "$@" ;;
   network) network ;;
-  *) echo "usage: $0 gen | cluster <i> <zone> | network" >&2; exit 2 ;;
+  bucket) bucket ;;
+  *) echo "usage: $0 gen | cluster <i> <zone> | network | bucket" >&2; exit 2 ;;
 esac
