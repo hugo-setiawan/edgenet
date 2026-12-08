@@ -68,6 +68,44 @@ Units: CPU in millicores, memory in MiB. Timestamps are Unix seconds. Namespaces
 
 Pass the same scales to `generate` and `synth`. The hierarchy setup must also write scaled quotas.
 
+## Reproducing the GCP benchmark
+
+Everything below runs from a checkout of the tagged commit on a machine with
+`gcloud` (logged in, project owner), Docker and IAP SSH. Costs about US$ 6–8.
+
+Pinned testbed: GCE, Debian 13 (image family `debian-13`), kubeadm/kubelet
+v1.37.3 from pkgs.k8s.io `v1.37`, Debian containerd 1.7.24 (runc), flannel,
+cert-manager v1.21.3, metrics-server v0.9.1 (`--kubelet-insecure-tls`).
+Per cluster: CP e2-standard-2 (on-demand, tainted) and one worker
+e2-standard-4 (Spot, stop on preemption). One shared generator e2-standard-2.
+Quotas scaled by cpu 10 / memory 4 with granularity 1m / 256Ki (see
+*Quota scaling*); controller interval Δ = 5 s, client QPS 50 / burst 100.
+
+```sh
+export PROJECT=<project>               # bucket defaults to gs://$PROJECT-bench
+cd experiments/gcp
+./provision.sh gen                     # network, firewall, bucket, SA bench-gen, generator VM
+./provision.sh cluster 1 us-west4-b    # repeat for every cluster (5 used: c1-c3 us-west4-b/b/c,
+./provision.sh cluster 2 us-west4-b    #  c4/c5 northamerica-northeast2-a/b; 32 vCPU in all)
+...
+./setup.sh images                      # 10 images from HEAD, saved with SHA256SUMS
+./setup.sh cluster 1 us-west4-b        # wait for bootstrap, import images, kubeconfig to gen
+...
+./setup.sh gen                         # code + manifests to gen, unit tests, add-ons, EdgeNet
+python3 plan.py                        # (already committed) queues/c1..c5.txt
+./setup.sh queues 1:us-west4-b 2:us-west4-b 3:us-west4-c 4:northamerica-northeast2-a 5:northamerica-northeast2-b
+gcloud storage rsync -r gs://$PROJECT-bench/results results/   # when queues end
+python3 -m bench.aggregate results  # Table II
+./teardown.sh
+```
+
+Each run directory holds `commit.txt`, the controller manifest, node lists at
+start and end, the raw CSVs, `controller.log`, `summary.json` and
+`validity.json`, so a run can be re-analysed without the cluster. `queue.sh`
+repeats a run that fails validation (preempted worker, NotReady node, pending
+pods, conservation violation) up to 3 times. Static and dynamic runs of one
+(scenario, run) pair go to the same cluster, in alternating order.
+
 ## Notes
 
 - A comes from ResourceQuota `used`. It goes up when a pod is **created** (admitted), not when it's running. So startup time doesn't show up in A, UDR or reclaim time. That matches the paper's definition of admitted.
