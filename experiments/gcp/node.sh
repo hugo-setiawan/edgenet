@@ -29,6 +29,14 @@ base_k8s() {
   touch /var/lib/bench-base
 }
 
+# Debian's containerd looks for CNI plugins in /usr/lib/cni; kubernetes-cni and
+# flannel install them in /opt/cni/bin. Checked every boot, so old nodes get it too.
+cni_dir() {
+  grep -q 'bin_dir = "/usr/lib/cni"' /etc/containerd/config.toml || return 0
+  sed -i 's#bin_dir = "/usr/lib/cni"#bin_dir = "/opt/cni/bin"#' /etc/containerd/config.toml
+  systemctl restart containerd
+}
+
 kube_apt() {
   mkdir -p /etc/apt/keyrings
   curl -fsSL "https://pkgs.k8s.io/core:/stable:/${K8S_MINOR}/deb/Release.key" | gpg --batch --yes --dearmor -o /etc/apt/keyrings/kubernetes.gpg
@@ -48,7 +56,7 @@ authorize_gen() {
 
 case "$ROLE" in
 cp)
-  base_k8s; authorize_gen
+  base_k8s; cni_dir; authorize_gen
   if [ ! -f /etc/kubernetes/admin.conf ]; then
     [[ $(md bench-token) =~ ^[a-z0-9]{6}\.[a-z0-9]{16}$ ]] || { echo "bad bench-token"; exit 1; }
     kubeadm init --token "$(md bench-token)" --token-ttl 0 --pod-network-cidr 10.244.0.0/16
@@ -57,7 +65,7 @@ cp)
   fi
   ;;
 worker)
-  base_k8s; authorize_gen
+  base_k8s; cni_dir; authorize_gen
   if [ ! -f /etc/kubernetes/kubelet.conf ]; then
     CP=$(md bench-cp)
     until curl -sk "https://$CP:6443/healthz" >/dev/null; do sleep 5; done
