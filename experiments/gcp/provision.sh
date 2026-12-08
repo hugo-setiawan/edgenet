@@ -49,7 +49,7 @@ cluster() {
   network; sshkey
   # kubeadm token format [a-z0-9]{6}.[a-z0-9]{16}, fixed per cluster
   local token
-  token=$(printf '%06d' "$i").$(head -c 64 /dev/urandom | tr -dc 'a-z0-9' | head -c 16)
+  token=$(printf '%06d' "$i").$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')
   echo "$token" >"$STATE/$name.token"
   local meta=(--metadata-from-file startup-script="$DIR/node.sh",bench-ssh-pub="$STATE/bench_ed25519.pub")
   # shellcheck disable=SC2046

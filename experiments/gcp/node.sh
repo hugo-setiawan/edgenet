@@ -50,6 +50,7 @@ case "$ROLE" in
 cp)
   base_k8s; authorize_gen
   if [ ! -f /etc/kubernetes/admin.conf ]; then
+    [[ $(md bench-token) =~ ^[a-z0-9]{6}\.[a-z0-9]{16}$ ]] || { echo "bad bench-token"; exit 1; }
     kubeadm init --token "$(md bench-token)" --token-ttl 0 --pod-network-cidr 10.244.0.0/16
     export KUBECONFIG=/etc/kubernetes/admin.conf
     kubectl apply -f https://github.com/flannel-io/flannel/releases/latest/download/kube-flannel.yml
