@@ -7,6 +7,9 @@ depend on the quota scale.
   python3 -m bench.scenarios --hierarchy hierarchy/hierarchy.json --out scenarios
   python3 -m bench.scenarios ... --minutes 10 --period 5     # short run for kind
 
+S1 is also written at the --sweep amplitudes (default 0.25 and 0.75) as S1_A25.csv
+and S1_A75.csv. S1.csv itself uses amplitude 0.5.
+
 Event times in S2/S3 are given for 60 minutes and scaled to --minutes.
 Rounding is half-up everywhere.
 """
@@ -29,14 +32,14 @@ def _at(minute60: int, minutes: int) -> int:
     return round_half_up(minute60 * minutes / 60)
 
 
-def s1(namespaces, profiles, minutes=60, period=20):
+def s1(namespaces, profiles, minutes=60, period=20, amplitude=0.5):
     n = len(namespaces)
     rows = []
     for t in range(minutes):
         for i, ns in enumerate(namespaces):
             phi = 2 * math.pi * i / n
             k = ns.k(profiles)
-            rows.append((t, ns.name, round_half_up(k * (1 + 0.5 * math.sin(2 * math.pi * t / period + phi)))))
+            rows.append((t, ns.name, round_half_up(k * (1 + amplitude * math.sin(2 * math.pi * t / period + phi)))))
     return rows
 
 
@@ -80,13 +83,17 @@ def main(argv=None):
     ap.add_argument("--out", default="scenarios")
     ap.add_argument("--minutes", type=int, default=60)
     ap.add_argument("--period", type=float, default=20, help="S1 period in minutes")
+    ap.add_argument("--sweep", type=float, nargs="*", default=[0.25, 0.75],
+                    help="extra S1 amplitudes, written as S1_A<100*amplitude>.csv")
     args = ap.parse_args(argv)
 
     namespaces, profiles = load_hierarchy(args.hierarchy)  # replica counts use unscaled values
     os.makedirs(args.out, exist_ok=True)
     for name, rows in (("S1", s1(namespaces, profiles, args.minutes, args.period)),
                        ("S2", s2(namespaces, profiles, args.minutes)),
-                       ("S3", s3(namespaces, profiles, args.minutes))):
+                       ("S3", s3(namespaces, profiles, args.minutes)),
+                       *((f"S1_A{round_half_up(100 * a):02d}", s1(namespaces, profiles, args.minutes, args.period, a))
+                         for a in args.sweep)):
         path = os.path.join(args.out, f"{name}.csv")
         write_csv(path, SCENARIO_FIELDS, [dict(zip(SCENARIO_FIELDS, r)) for r in rows])
         print(f"wrote {path} ({len(rows)} rows)")
