@@ -17,6 +17,9 @@ Checks:
   conservation_violations  instants with sum q-hat > sum q
   quota_below_total        instants with sum q-hat < sum q (round in progress)
   guarantee_violations     (v, t) with q-hat < min(q, D)
+                           episodes: maximal runs of consecutive violating samples
+                           per (v, resource); duration = first clean sample - first
+                           violating sample (seconds), reported under "guarantee"
   quota_moved_samples      (v, t) with q-hat != q; must be 0 for a static run
   pending_samples          (v, t) with unschedulable pods; must be 0 (nodes not full)
 Reclaim (S3 lenders a1, b1 by default): for each rise in desired replicas, the
@@ -88,6 +91,8 @@ def compute(run: dict, demand_rows: list[dict], quota_rows: list[dict], reclaim=
         sum_a = sum_qh = sum_d = sum_unmet = sum_r = sum_extra = 0.0
         qsr = []
         a_above_d = 0
+        open_since = {}  # ns -> first violating timestamp of the current episode
+        durations = []
         for t in in_window:
             tot_q = tot_qh = surplus = deficit = 0.0
             for ns, row in instants[t].items():
@@ -105,15 +110,30 @@ def compute(run: dict, demand_rows: list[dict], quota_rows: list[dict], reclaim=
                 sum_extra += max(0.0, min(a, d) - min(q, d))
                 tot_q += q
                 tot_qh += qh
-                checks[f"guarantee_violations_{res}"] += qh < min(q, d) - EPS
+                violated = qh < min(q, d) - EPS
+                checks[f"guarantee_violations_{res}"] += violated
+                if violated:
+                    open_since.setdefault(ns, t)
+                elif ns in open_since:
+                    durations.append(t - open_since.pop(ns))
                 checks[f"quota_moved_samples_{res}"] += abs(qh - q) > EPS
                 if res == "cpu":
                     checks["pending_samples"] += int(row["pending_pods"]) > 0
             sum_r += min(surplus, deficit)
             checks[f"conservation_violations_{res}"] += tot_qh > tot_q + EPS
             checks[f"quota_below_total_{res}"] += tot_qh < tot_q - EPS
+        durations.extend(t1 - ts for ts in open_since.values())  # still open at window end
+        durations.sort()
         qsr.sort()
         out["resources"][res] = {
+            "guarantee": {
+                "episodes": len(durations),
+                "censored": len(open_since),
+                "mean_s": sum(durations) / len(durations) if durations else None,
+                "median_s": percentile(durations, 50),
+                "p95_s": percentile(durations, 95),
+                "max_s": durations[-1] if durations else None,
+            },
             "qur_pct": sum_a / sum_qh * 100 if sum_qh else None,
             "udr_pct": sum_unmet / sum_d * 100 if sum_d else None,
             "recovered_pct": sum_extra / sum_r * 100 if sum_r else None,

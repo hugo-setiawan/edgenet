@@ -94,6 +94,18 @@ class TestDynamicTrace(unittest.TestCase):
         self.assertEqual(c["conservation_violations_cpu"], 1)
         self.assertEqual(c["guarantee_violations_cpu"], 1)
 
+    def test_guarantee_episode_durations(self):
+        # x is below min(q, D) = 500m at t=0 and t=10, restored at t=20; y never is
+        run = dict(RUN, config="dynamic", minutes=4)
+        rows = []
+        for t, hx in [(0, 400), (10, 400), (20, 1000), (30, 400)]:
+            rows += [sample(t, "x", hx, min(hx, 500)), sample(t, "y", 2000 - hx, 1000)]
+        g = compute(run, DEMAND, rows)["resources"]["cpu"]["guarantee"]
+        self.assertEqual(g["episodes"], 2)      # [0, 20) closed, [30, 40) open at window end
+        self.assertEqual(g["censored"], 1)
+        self.assertEqual(g["max_s"], 20)
+        self.assertEqual(g["median_s"], 15)
+
 
 class TestReclaim(unittest.TestCase):
     def test_reclaim_time(self):
