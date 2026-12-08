@@ -1,32 +1,71 @@
 #!/usr/bin/env bash
-# Create one benchmark cluster's VMs on GCE.
-#   PROJECT=p REGION=asia-southeast2 ZONE=asia-southeast2-a ./provision.sh <cluster-name>
-# Workers get nested virtualization for Kata. VMs carry no service account.
+# Create the benchmark VMs on GCE.
+#   PROJECT=edgenet-ta ./provision.sh gen              # shared generator VM
+#   PROJECT=edgenet-ta ./provision.sh cluster 1 us-west4-b
+# A cluster is <name>-cp (on-demand, tainted) and <name>-w1 (Spot). Nodes
+# bootstrap themselves from node.sh; the CP prints its join token to nothing,
+# the token is fixed per cluster in metadata. No VM carries a service account.
+# SSH and the API server are reachable from outside only through IAP.
 set -euo pipefail
-NAME=${1:?cluster name}
-: "${PROJECT:?}" "${ZONE:?}"
-CP_TYPE=${CP_TYPE:-e2-standard-4}
-WK_TYPE=${WK_TYPE:-n2-standard-8}
-WORKERS=${WORKERS:-2}
+: "${PROJECT:?}"
 NET=${NET:-edgenet-bench}
+GEN_ZONE=${GEN_ZONE:-us-west4-b}
+K8S_MINOR=${K8S_MINOR:-v1.37}
 DIR=$(cd "$(dirname "$0")" && pwd)
+STATE=${STATE:-$HOME/.gcp-bench}
 g() { gcloud --project "$PROJECT" --quiet "$@"; }
 
-if ! g compute networks describe "$NET" >/dev/null 2>&1; then
+network() {
+  g compute networks describe "$NET" >/dev/null 2>&1 && return
   g compute networks create "$NET" --subnet-mode=auto
   g compute firewall-rules create "$NET-internal" --network "$NET" \
-    --allow tcp,udp,icmp,ipip --source-ranges 10.128.0.0/9,192.168.0.0/16
-  g compute firewall-rules create "$NET-ssh" --network "$NET" --allow tcp:22 \
-    --source-ranges "${SSH_RANGE:-0.0.0.0/0}"
-fi
+    --allow tcp,udp,icmp --source-ranges 10.128.0.0/9,10.244.0.0/16
+  g compute firewall-rules create "$NET-iap" --network "$NET" \
+    --allow tcp:22,tcp:6443 --source-ranges 35.235.240.0/20
+}
 
-common=(--zone "$ZONE" --network "$NET" --image-family debian-13
-  --image-project debian-cloud --boot-disk-size 50GB --boot-disk-type pd-balanced
-  --no-service-account --no-scopes --metadata-from-file startup-script="$DIR/node.sh"
-  --labels bench=edgenet,cluster="$NAME")
+# One key pair lets the generator reach every node as root over the VPC.
+sshkey() {
+  mkdir -p "$STATE" && chmod 700 "$STATE"
+  [ -f "$STATE/bench_ed25519" ] || ssh-keygen -q -t ed25519 -N "" -C bench-gen -f "$STATE/bench_ed25519"
+}
 
-g compute instances create "$NAME-cp" --machine-type "$CP_TYPE" "${common[@]}"
-for i in $(seq 1 "$WORKERS"); do
-  g compute instances create "$NAME-w$i" --machine-type "$WK_TYPE" \
-    --enable-nested-virtualization --min-cpu-platform "Intel Cascade Lake" "${common[@]}"
-done
+common() {
+  echo --network "$NET" --image-family debian-13 --image-project debian-cloud \
+    --boot-disk-size 30GB --boot-disk-type pd-balanced --no-service-account --no-scopes \
+    --labels bench=edgenet
+}
+
+gen() {
+  network; sshkey
+  # shellcheck disable=SC2046
+  g compute instances create bench-gen --zone "$GEN_ZONE" --machine-type e2-standard-2 $(common) \
+    --metadata-from-file startup-script="$DIR/node.sh",bench-ssh-key="$STATE/bench_ed25519" \
+    --metadata bench-role=gen,k8s-minor="$K8S_MINOR"
+}
+
+cluster() {
+  local i=${1:?index} zone=${2:?zone} name="bench-c$1"
+  network; sshkey
+  # kubeadm token format [a-z0-9]{6}.[a-z0-9]{16}, fixed per cluster
+  local token
+  token=$(printf '%06d' "$i").$(head -c 64 /dev/urandom | tr -dc 'a-z0-9' | head -c 16)
+  echo "$token" >"$STATE/$name.token"
+  local meta=(--metadata-from-file startup-script="$DIR/node.sh",bench-ssh-pub="$STATE/bench_ed25519.pub")
+  # shellcheck disable=SC2046
+  g compute instances create "$name-cp" --zone "$zone" --machine-type e2-standard-2 $(common) \
+    "${meta[@]}" --metadata bench-role=cp,bench-token="$token",k8s-minor="$K8S_MINOR"
+  local cpip
+  cpip=$(g compute instances describe "$name-cp" --zone "$zone" --format 'value(networkInterfaces[0].networkIP)')
+  # shellcheck disable=SC2046
+  g compute instances create "$name-w1" --zone "$zone" --machine-type e2-standard-4 $(common) \
+    --provisioning-model SPOT --instance-termination-action STOP \
+    "${meta[@]}" --metadata bench-role=worker,bench-token="$token",bench-cp="$cpip",k8s-minor="$K8S_MINOR"
+}
+
+case "${1:-}" in
+  gen) gen ;;
+  cluster) shift; cluster "$@" ;;
+  network) network ;;
+  *) echo "usage: $0 gen | cluster <i> <zone> | network" >&2; exit 2 ;;
+esac
