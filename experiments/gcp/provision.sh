@@ -32,7 +32,7 @@ sshkey() {
 
 common() {
   echo --network "$NET" --image-family debian-13 --image-project debian-cloud \
-    --boot-disk-size 30GB --boot-disk-type pd-balanced --no-service-account --no-scopes \
+    --boot-disk-size 30GB --boot-disk-type pd-balanced \
     --labels bench=edgenet
 }
 
@@ -40,6 +40,7 @@ gen() {
   network; sshkey
   # shellcheck disable=SC2046
   g compute instances create bench-gen --zone "$GEN_ZONE" --machine-type e2-standard-2 $(common) \
+    --service-account "bench-gen@$PROJECT.iam.gserviceaccount.com" --scopes cloud-platform \
     --metadata-from-file startup-script="$DIR/node.sh",bench-ssh-key="$STATE/bench_ed25519" \
     --metadata bench-role=gen,k8s-minor="$K8S_MINOR"
 }
@@ -53,13 +54,13 @@ cluster() {
   echo "$token" >"$STATE/$name.token"
   local meta=(--metadata-from-file startup-script="$DIR/node.sh",bench-ssh-pub="$STATE/bench_ed25519.pub")
   # shellcheck disable=SC2046
-  g compute instances create "$name-cp" --zone "$zone" --machine-type e2-standard-2 $(common) \
+  g compute instances create "$name-cp" --zone "$zone" --machine-type e2-standard-2 $(common) --no-service-account --no-scopes \
     "${meta[@]}" --metadata bench-role=cp,bench-token="$token",k8s-minor="$K8S_MINOR"
   local cpip
   cpip=$(g compute instances describe "$name-cp" --zone "$zone" --format 'value(networkInterfaces[0].networkIP)')
   # shellcheck disable=SC2046
   g compute instances create "$name-w1" --zone "$zone" --machine-type e2-standard-4 $(common) \
-    --provisioning-model SPOT --instance-termination-action STOP \
+    --provisioning-model SPOT --instance-termination-action STOP --no-service-account --no-scopes \
     "${meta[@]}" --metadata bench-role=worker,bench-token="$token",bench-cp="$cpip",k8s-minor="$K8S_MINOR"
 }
 
