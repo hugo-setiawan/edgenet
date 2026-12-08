@@ -30,7 +30,8 @@ if [ "$CONFIG" = dynamic ]; then
   k -n edgenet rollout status deploy/quotareallocation --timeout=180s
 fi
 k get nodes -o wide >"$RUN/nodes-start.txt"
-git -C "$BENCH" rev-parse HEAD >"$RUN/commit.txt" 2>/dev/null || true
+# gen holds a git archive plus COMMIT, not a clone
+git -C "$BENCH" rev-parse HEAD >"$RUN/commit.txt" 2>/dev/null || cp "$BENCH/COMMIT" "$RUN/commit.txt" 2>/dev/null || true
 cp "$MANIFESTS/quota-reallocation.yaml" "$RUN/controller-manifest.yaml"
 
 # 3. collector first, generator 1 min later, collector stops 2 min after the scenario
