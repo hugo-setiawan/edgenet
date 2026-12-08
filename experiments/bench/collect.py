@@ -12,7 +12,10 @@ Writes quota.csv (see common.QUOTA_FIELDS):
       [--interval 5] [--duration 3720]
 
 Stops after --duration seconds or on Ctrl-C.
-Not done yet (plan B4.4): quota_changes.csv, evictions.csv, overhead.csv.
+Also writes overhead.csv every --overhead-interval seconds (default 15, the
+metrics-server resolution): CPU and memory of every pod in the edgenet namespace,
+from metrics.k8s.io. quota_changes.csv, rounds.csv and evictions.csv come from
+the controller log after the run (bench.controllog).
 """
 
 import argparse
@@ -23,7 +26,9 @@ import sys
 import time
 from collections import Counter
 
-from .common import QUOTA_FIELDS, cpu_m, kubectl_json, mem_mi, read_json
+from .common import QUOTA_FIELDS, cpu_m, kubectl, kubectl_json, mem_mi, read_json
+
+OVERHEAD_FIELDS = ["timestamp", "pod", "cpu_m", "mem_mi"]
 
 ASSIGNED_ANNOTATION = "quota.edge-net.io/assigned"
 
@@ -69,12 +74,24 @@ def snapshot(mapping: dict, context=None) -> list[dict]:
     return rows
 
 
+def overhead_rows(context=None, namespace="edgenet") -> list[dict]:
+    ts = time.time()
+    raw = json.loads(kubectl(["get", "--raw", f"/apis/metrics.k8s.io/v1beta1/namespaces/{namespace}/pods"], context))
+    rows = []
+    for item in raw.get("items", []):
+        c = sum(cpu_m(x["usage"]["cpu"]) for x in item.get("containers", []))
+        m = sum(mem_mi(x["usage"]["memory"]) for x in item.get("containers", []))
+        rows.append({"timestamp": f"{ts:.3f}", "pod": item["metadata"]["name"], "cpu_m": c, "mem_mi": round(m, 3)})
+    return rows
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--namespaces", required=True)
     ap.add_argument("--out", required=True, help="run directory")
     ap.add_argument("--interval", type=float, default=5)
     ap.add_argument("--duration", type=float, default=0, help="seconds, 0 = until Ctrl-C")
+    ap.add_argument("--overhead-interval", type=float, default=15, help="seconds, 0 = off")
     ap.add_argument("--context")
     args = ap.parse_args(argv)
 
@@ -86,8 +103,11 @@ def main(argv=None):
 
     start = time.time()
     n = 0
-    with open(os.path.join(args.out, "quota.csv"), "w") as f:
+    next_overhead = start
+    with open(os.path.join(args.out, "quota.csv"), "w") as f, \
+            open(os.path.join(args.out, "overhead.csv"), "w") as fo:
         f.write(",".join(QUOTA_FIELDS) + "\n")
+        fo.write(",".join(OVERHEAD_FIELDS) + "\n")
         while not stop["now"] and (args.duration <= 0 or time.time() - start < args.duration):
             try:
                 for r in snapshot(mapping, args.context):
@@ -95,6 +115,14 @@ def main(argv=None):
                 f.flush()
             except RuntimeError as e:  # one failed poll should not end the run
                 print(f"poll failed: {e}", file=sys.stderr)
+            if args.overhead_interval > 0 and time.time() >= next_overhead:
+                next_overhead += args.overhead_interval
+                try:
+                    for r in overhead_rows(args.context):
+                        fo.write(",".join(str(r[k]) for k in OVERHEAD_FIELDS) + "\n")
+                    fo.flush()
+                except (RuntimeError, ValueError) as e:
+                    print(f"overhead poll failed: {e}", file=sys.stderr)
             n += 1
             time.sleep(max(0.0, start + n * args.interval - time.time()))
     print(f"collected {n} samples", file=sys.stderr)

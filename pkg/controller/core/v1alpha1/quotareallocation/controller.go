@@ -131,9 +131,11 @@ func (c *Controller) Run(ctx context.Context) error {
 		return fmt.Errorf("failed to wait for caches to sync")
 	}
 	wait.UntilWithContext(ctx, func(ctx context.Context) {
+		start := time.Now()
 		if err := c.Round(ctx); err != nil {
 			klog.Errorf("round failed: %v", err)
 		}
+		klog.Infof("round done in %dus", time.Since(start).Microseconds())
 	}, c.opt.Interval)
 	return nil
 }
@@ -388,8 +390,11 @@ func (c *Controller) writeAdjustment(ctx context.Context, m managed, adj corev1.
 		if err := overlay.SetAdjustment(rq, merged); err != nil {
 			return err
 		}
-		_, err = c.kubeclientset.CoreV1().ResourceQuotas(m.namespace).Update(ctx, rq, metav1.UpdateOptions{})
-		return err
+		if _, err = c.kubeclientset.CoreV1().ResourceQuotas(m.namespace).Update(ctx, rq, metav1.UpdateOptions{}); err != nil {
+			return err
+		}
+		klog.Infof("quota write %s adjustment=%v", m.namespace, merged)
+		return nil
 	})
 }
 
