@@ -1,0 +1,5 @@
+2026-12-08T07:27:15+00:00
+NAME         ZONE        MACHINE_TYPE   PROVISIONING_MODEL  STATUS   CREATION_TIMESTAMP             LICENSES
+bench-c1-cp  us-west4-b  e2-standard-2  STANDARD            RUNNING  2026-12-07T22:57:14.916-08:00  debian-13-trixie
+bench-c1-w1  us-west4-b  e2-standard-4  SPOT                RUNNING  2026-12-07T22:57:28.987-08:00  debian-13-trixie
+bench-gen    us-west4-b  e2-standard-2  STANDARD            RUNNING  2026-12-07T22:56:56.972-08:00  debian-13-trixie
