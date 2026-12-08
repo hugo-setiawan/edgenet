@@ -4,7 +4,8 @@
 #   PROJECT=edgenet-ta ./provision.sh cluster 1 us-west4-b
 # A cluster is <name>-cp (on-demand, tainted) and <name>-w1 (Spot). Nodes
 # bootstrap themselves from node.sh; the CP prints its join token to nothing,
-# the token is fixed per cluster in metadata. No VM carries a service account.
+# the token is fixed per cluster in metadata. Only bench-gen carries a service
+# account (bench-gen@: objectAdmin on the bucket, instanceAdmin on each worker).
 # SSH and the API server are reachable from outside only through IAP.
 set -euo pipefail
 : "${PROJECT:?}"
@@ -62,6 +63,9 @@ cluster() {
   g compute instances create "$name-w1" --zone "$zone" --machine-type e2-standard-4 $(common) \
     --provisioning-model SPOT --instance-termination-action STOP --no-service-account --no-scopes \
     "${meta[@]}" --metadata bench-role=worker,bench-token="$token",bench-cp="$cpip",k8s-minor="$K8S_MINOR"
+  # queue.sh on the generator restarts a preempted Spot worker; allow that on this VM only
+  g compute instances add-iam-policy-binding "$name-w1" --zone "$zone" \
+    --member "serviceAccount:bench-gen@$PROJECT.iam.gserviceaccount.com" --role roles/compute.instanceAdmin.v1 >/dev/null
 }
 
 case "${1:-}" in
