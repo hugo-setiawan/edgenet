@@ -2,23 +2,12 @@
 
 All commands run from this folder on the operator machine (gcloud logged in, podman or docker).
 
-## Steps
+Steps: see "Reproducing the GCP benchmark" in `../README.md`. Notes on `setup.sh`:
 
-| # | Command | What it does |
-|---|---|---|
-| 1 | `PROJECT=p ./provision.sh gen` | network, firewall, generator VM `bench-gen` (SA `bench-gen@`) |
-| 2 | `PROJECT=p ./provision.sh cluster <i> <zone>` | `bench-c<i>-cp` + Spot `bench-c<i>-w1`; `node.sh` bootstraps kubeadm + flannel |
-| 3 | `PROJECT=p ./setup.sh images` | builds the 10 `edgenetio/<name>:bench` images from a clean archive of HEAD |
-| 4 | `PROJECT=p ./setup.sh gen` | `experiments/` at HEAD + rendered manifests + image tarball → `bench-gen:/root/bench` |
-| 5 | `PROJECT=p ./setup.sh cluster c1 c2 …` | kubeconfig as context `cN` on gen, images into containerd on both nodes, cert-manager, metrics-server, EdgeNet multi-tenancy |
-| 6 | `PROJECT=p ./setup.sh queues c1 c2 …` | one systemd unit per cluster on gen: `queue.sh cN queues/cN.txt`, uploads each run to the bucket |
-| 7 | `python3 -m bench.aggregate results` | after `gcloud storage rsync -r gs://<bucket>/results results` |
-| 8 | `PROJECT=p ./teardown.sh` | deletes every VM labelled `bench=edgenet` and the network |
-
-- Every step is idempotent. Re-applying step 5 on a running cluster changes nothing (checked with `kubectl diff`).
-- Step 4 refuses to run while a queue is active (it replaces the scripts the queue is executing).
+- Every step is idempotent. Re-running `cluster` on a running cluster changes nothing (checked with `kubectl diff`).
+- `gen` refuses to run while a queue is active (it replaces the scripts the queue is executing).
+- Nodes are not reachable from gen as root (Debian GCE image: `PermitRootLogin no`), so node steps go through `gcloud compute ssh` from the operator machine; image tarballs travel gen → node over the VPC.
 - Smoke test: `MINUTE_SECONDS=10 QUEUE=/root/bench/queues/smoke.txt ./setup.sh queues c1`.
-- Per run, `run_one.sh` tears down and recreates the hierarchy, applies `quota-reallocation.yaml` only for `dynamic`, and stores `commit.txt`, `controller-manifest.yaml`, `nodes-start.txt`, `nodes-end.txt` next to the data.
 
 ## Pinned versions
 

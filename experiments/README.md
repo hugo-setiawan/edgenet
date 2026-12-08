@@ -71,10 +71,10 @@ Pass the same scales to `generate` and `synth`. The hierarchy setup must also wr
 ## Reproducing the GCP benchmark
 
 Everything below runs from a checkout of the tagged commit on a machine with
-`gcloud` (logged in, project owner), Docker and IAP SSH. Costs about US$ 6–8.
+`gcloud` (logged in, project owner), podman or Docker (`CTR=docker`) and IAP SSH. Versions, image digests and the exact image tarballs of the 2026-12-08 runs: `gcp/README.md`. Costs about US$ 6–8.
 
 Pinned testbed: GCE, Debian 13 (image family `debian-13`), kubeadm/kubelet
-v1.37.3 from pkgs.k8s.io `v1.37`, Debian containerd 1.7.24 (runc), flannel,
+v1.37.3 from pkgs.k8s.io `v1.37`, Debian containerd 1.7.24 (runc), flannel v0.28.11,
 cert-manager v1.21.3, metrics-server v0.9.1 (`--kubelet-insecure-tls`).
 Per cluster: CP e2-standard-2 (on-demand, tainted) and one worker
 e2-standard-4 (Spot, stop on preemption). One shared generator e2-standard-2.
@@ -88,12 +88,12 @@ cd experiments/gcp
 ./provision.sh cluster 1 us-west4-b    # repeat for every cluster (5 used: c1-c3 us-west4-b/b/c,
 ./provision.sh cluster 2 us-west4-b    #  c4/c5 northamerica-northeast2-a/b; 32 vCPU in all)
 ...
-./setup.sh images                      # 10 images from HEAD, saved with SHA256SUMS
-./setup.sh cluster 1 us-west4-b        # wait for bootstrap, import images, kubeconfig to gen
-...
-./setup.sh gen                         # code + manifests to gen, unit tests, add-ons, EdgeNet
+./setup.sh images                      # 10 images from a clean archive of HEAD -> ~/.gcp-bench/images
+./setup.sh gen                         # code + rendered manifests + image tarball to gen, unit tests
+./setup.sh cluster c1 c2 c3 c4 c5      # kubeconfig as context cN, images on both nodes, cert-manager,
+                                       #  metrics-server, EdgeNet (re-running it is a no-op)
 python3 plan.py                        # (already committed) queues/c1..c5.txt
-./setup.sh queues 1:us-west4-b 2:us-west4-b 3:us-west4-c 4:northamerica-northeast2-a 5:northamerica-northeast2-b
+./setup.sh queues c1 c2 c3 c4 c5       # one systemd unit per cluster on gen
 gcloud storage rsync -r gs://$PROJECT-bench/results results/   # when queues end
 python3 -m bench.aggregate results  # Table II
 ./teardown.sh
