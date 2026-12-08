@@ -393,7 +393,7 @@ func (c *Controller) writeAdjustment(ctx context.Context, m managed, adj corev1.
 		if _, err = c.kubeclientset.CoreV1().ResourceQuotas(m.namespace).Update(ctx, rq, metav1.UpdateOptions{}); err != nil {
 			return err
 		}
-		klog.Infof("quota write %s adjustment=%v", m.namespace, merged)
+		klog.Infof("quota write %s adjustment=%s", m.namespace, formatList(merged))
 		return nil
 	})
 }
@@ -449,4 +449,26 @@ func (c *Controller) nudge(ctx context.Context, namespace string) {
 			klog.Warningf("nudge %s/%s: %v", namespace, rs.GetName(), err)
 		}
 	}
+}
+
+// formatList renders a ResourceList as "cpu=-32m;memory=-93Mi" (sorted, ";" so
+// the value fits in one CSV field). An empty list is "-".
+func formatList(l corev1.ResourceList) string {
+	if len(l) == 0 {
+		return "-"
+	}
+	names := make([]string, 0, len(l))
+	for r := range l {
+		names = append(names, string(r))
+	}
+	sort.Strings(names)
+	out := ""
+	for i, n := range names {
+		q := l[corev1.ResourceName(n)]
+		if i > 0 {
+			out += ";"
+		}
+		out += n + "=" + q.String()
+	}
+	return out
 }
