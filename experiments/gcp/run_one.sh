@@ -25,7 +25,13 @@ python3 -m bench.hierarchy setup --context "$CTX" --out "$RUN/namespaces.json" "
 python3 -m bench.hierarchy check --context "$CTX" --namespaces "$RUN/namespaces.json" "${SCALE[@]}"
 
 # 2. configuration
-if [ "$CONFIG" = dynamic ]; then
+if [ "$CONFIG" = static ]; then
+  : # no controller
+else
+  # dynamic and weighted both run the controller; weighted sets --algorithm.
+  ALGO=${ALGO:-proportional}
+  [ "$CONFIG" = weighted ] && ALGO=weighted
+  sed -i -E "s#- --algorithm=[a-z]+#- --algorithm=$ALGO#" "$MANIFESTS/quota-reallocation.yaml"
   k apply -f "$MANIFESTS/quota-reallocation.yaml"
   k -n edgenet rollout status deploy/quotareallocation --timeout=180s
 fi
@@ -47,7 +53,7 @@ wait "$COLLECT"
 k get nodes -o wide >"$RUN/nodes-end.txt"
 
 # 4. controller log, metrics, validity
-if [ "$CONFIG" = dynamic ]; then
+if [ "$CONFIG" != static ]; then
   k -n edgenet logs deploy/quotareallocation --timestamps --since-time="$START" >"$RUN/controller.log"
   python3 -m bench.controllog "$RUN"
 fi

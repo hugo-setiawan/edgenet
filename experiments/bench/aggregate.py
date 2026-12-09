@@ -52,11 +52,15 @@ def _cell(e, key):
 def latex_rows(agg) -> str:
     lines = []
     for scenario in sorted(agg):
-        st, dy = agg[scenario].get("static"), agg[scenario].get("dynamic")
+        st = agg[scenario].get("static")
+        others = [c for c in sorted(agg[scenario]) if c != "static"]
+        cols = [(None, st)] + [(c, agg[scenario].get(c)) for c in others]
         for i, res in enumerate(RES_LABEL):
             first = f"\\multirow{{2}}{{*}}{{{scenario}}}" if i == 0 else ""
-            cells = [_cell(st, f"{res}_qur_pct"), _cell(dy, f"{res}_qur_pct"),
-                     _cell(st, f"{res}_udr_pct"), _cell(dy, f"{res}_udr_pct")]
+            cells = []
+            for _, e in cols:
+                cells.append(_cell(e, f"{res}_qur_pct"))
+                cells.append(_cell(e, f"{res}_udr_pct"))
             lines.append(f"{first} & {RES_LABEL[res]} & " + " & ".join(cells) + " \\\\")
     return "\n".join(lines) + "\n"
 

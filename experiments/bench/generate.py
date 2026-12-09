@@ -53,7 +53,7 @@ def main(argv=None):
     ap.add_argument("--scenario", required=True)
     ap.add_argument("--namespaces", required=True, help="namespaces.json")
     ap.add_argument("--hierarchy", default="hierarchy/hierarchy.json")
-    ap.add_argument("--config", required=True, choices=["static", "dynamic"])
+    ap.add_argument("--config", required=True, choices=["static", "dynamic", "weighted"])
     ap.add_argument("--out", required=True, help="run directory")
     ap.add_argument("--minute-seconds", type=float, default=60, help="length of one scenario minute")
     ap.add_argument("--cpu-scale", type=int, default=1)

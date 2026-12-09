@@ -22,6 +22,7 @@ func main() {
 	klog.InitFlags(nil)
 	flag.String("kubeconfig-path", bootstrap.GetDefaultKubeconfigPath(), "Path to the kubeconfig file's directory")
 	interval := flag.Duration("interval", 5*time.Second, "Time between two reallocation rounds")
+	algorithm := flag.String("algorithm", "proportional", "Reallocation algorithm: proportional (need-proportional matching) or weighted (Koordinator runtime quota)")
 	resources := flag.String("resources", "cpu,memory", "Comma-separated quota resources to reallocate")
 	headroom := flag.Float64("headroom", 0, "Fraction of its assigned quota that a lender keeps above its demand, in [0, 1]")
 	tenantFirst := flag.Bool("tenant-first", true, "Match lenders and borrowers inside each tenant first")
@@ -43,6 +44,7 @@ func main() {
 	}
 	opt := quotareallocation.Options{
 		Interval:         *interval,
+		Algorithm:        *algorithm,
 		HeadroomPermille: int64(*headroom*1000 + 0.5),
 		TenantFirst:      *tenantFirst,
 		CrossTenant:      *crossTenant,

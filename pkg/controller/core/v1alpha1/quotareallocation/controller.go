@@ -61,6 +61,11 @@ const NudgeAnnotation = "quota.edge-net.io/nudge"
 type Options struct {
 	// Interval between two rounds (tau in the paper).
 	Interval time.Duration
+	// Algorithm selects the reallocation algorithm. "proportional" is the
+	// need-proportional matching of the paper, "weighted" is the
+	// weight-proportional runtime quota computation of Koordinator's
+	// multi-hierarchy elastic quota management.
+	Algorithm string
 	// Resources are the quota resources that are reallocated, for example
 	// cpu and memory. Other resources in a quota are never changed.
 	Resources []corev1.ResourceName
@@ -250,13 +255,22 @@ func (c *Controller) Round(ctx context.Context) error {
 		if g < 1 {
 			g = 1
 		}
-		res, err := realloc.Solve(in, realloc.Options{
+		solverOpt := realloc.Options{
 			HeadroomPermille: c.opt.HeadroomPermille,
 			TenantFirst:      c.opt.TenantFirst,
 			CrossTenant:      c.opt.CrossTenant,
 			Granularity:      g,
 			MinStep:          c.opt.MinStep[r],
-		})
+		}
+		var res realloc.Result
+		switch c.opt.Algorithm {
+		case "", "proportional":
+			res, err = realloc.Solve(in, solverOpt)
+		case "weighted":
+			res, err = realloc.SolveWeighted(in, solverOpt)
+		default:
+			return fmt.Errorf("unknown algorithm %q", c.opt.Algorithm)
+		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", r, err)
 		}

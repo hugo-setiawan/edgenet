@@ -128,10 +128,23 @@ func Solve(namespaces []Namespace, opt Options) (Result, error) {
 	}
 
 	target := make(map[string]int64, len(ns))
-	var maxDiff, currentSum int64
-	guaranteeBroken := false
 	for i, v := range ns {
 		target[v.Name] = borrowed[i] - lent[i]
+	}
+	res.Target, res.Changed = stabilize(ns, target, opt)
+	return res, nil
+}
+
+// stabilize applies the stability rule to a computed target map. The target
+// is kept only if some namespace's target differs from its current
+// adjustment by at least opt.MinStep, unless the current adjustments violate
+// conservation or the guarantee, in which case the target is applied
+// regardless. When the target is not applied, the current adjustments are
+// returned instead. ns must be in name order.
+func stabilize(ns []Namespace, target map[string]int64, opt Options) (map[string]int64, bool) {
+	var maxDiff, currentSum int64
+	guaranteeBroken := false
+	for _, v := range ns {
 		if d := abs(target[v.Name] - v.Adjustment); d > maxDiff {
 			maxDiff = d
 		}
@@ -141,21 +154,23 @@ func Solve(namespaces []Namespace, opt Options) (Result, error) {
 		}
 	}
 
+	changed := true
 	switch {
 	case maxDiff == 0:
-		res.Changed = false
+		changed = false
 	case currentSum != 0 || guaranteeBroken:
-		res.Changed = true
+		changed = true
 	default:
-		res.Changed = maxDiff >= opt.MinStep
+		changed = maxDiff >= opt.MinStep
 	}
-	if !res.Changed {
+	if !changed {
+		current := make(map[string]int64, len(ns))
 		for _, v := range ns {
-			target[v.Name] = v.Adjustment
+			current[v.Name] = v.Adjustment
 		}
+		return current, false
 	}
-	res.Target = target
-	return res, nil
+	return target, true
 }
 
 // match lends surplus to need among the namespaces at the given indices, and
@@ -171,7 +186,15 @@ func match(idx []int, ns []Namespace, surplus, need, borrowed, lent []int64, g i
 		return 0
 	}
 	x := min64(totalS, totalN)
+	return matchAmount(idx, ns, surplus, need, borrowed, lent, x, totalS, totalN, g)
+}
 
+// matchAmount lends the amount x from the surplus of the lenders in idx to
+// the need of the borrowers in idx, and returns the amount lent. It updates
+// surplus, need, borrowed and lent in place. idx must be in name order. The
+// lenders give in proportion to their surplus, exactly as in Solve; only the
+// borrower split differs between the two algorithms.
+func matchAmount(idx []int, ns []Namespace, surplus, need, borrowed, lent []int64, x, totalS, totalN, g int64) int64 {
 	// Borrowers get a share of x in proportion to their need, rounded down
 	// to the granularity.
 	var granted int64

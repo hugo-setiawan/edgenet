@@ -80,6 +80,7 @@ spec:
       - command:
         - ./quotareallocation
         - --interval=5s
+        - --algorithm=proportional
         - --resources=cpu,memory
         - --headroom=0
         - --tenant-first=true
