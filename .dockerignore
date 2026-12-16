@@ -1,0 +1,5 @@
+# go.work asks for go 1.21.5; the images build with golang:1.21.3 and need only the main module
+go.work
+go.work.sum
+.git
+experiments/

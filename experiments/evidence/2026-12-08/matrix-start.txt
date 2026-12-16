@@ -1,0 +1,22 @@
+2026-12-08T13:17:26+00:00
+CURRENT   NAME   CLUSTER   AUTHINFO   NAMESPACE
+*         c1     c1        c1-admin   
+          c2     c2        c2-admin   
+          c3     c3        c3-admin   
+          c4     c4        c4-admin   
+          c5     c5        c5-admin   
+bench-c1-cp   Ready   control-plane   5h59m   v1.37.3   10.182.0.3   <none>   Debian GNU/Linux 13 (trixie)   6.12.118+deb13-cloud-amd64 (amd64)   containerd://1.7.24
+bench-c1-w1   Ready   <none>          5h59m   v1.37.3   10.182.0.4   <none>   Debian GNU/Linux 13 (trixie)   6.12.118+deb13-cloud-amd64 (amd64)   containerd://1.7.24
+bench-c2-cp   Ready   control-plane   22m   v1.37.3   10.182.0.5   <none>   Debian GNU/Linux 13 (trixie)   6.12.118+deb13-cloud-amd64 (amd64)   containerd://1.7.24
+bench-c2-w1   Ready   <none>          22m   v1.37.3   10.182.0.6   <none>   Debian GNU/Linux 13 (trixie)   6.12.118+deb13-cloud-amd64 (amd64)   containerd://1.7.24
+bench-c3-cp   Ready   control-plane   22m   v1.37.3   10.182.0.7   <none>   Debian GNU/Linux 13 (trixie)   6.12.118+deb13-cloud-amd64 (amd64)   containerd://1.7.24
+bench-c3-w1   Ready   <none>          21m   v1.37.3   10.182.0.8   <none>   Debian GNU/Linux 13 (trixie)   6.12.118+deb13-cloud-amd64 (amd64)   containerd://1.7.24
+bench-c4-cp   Ready   control-plane   21m   v1.37.3   10.188.0.2   <none>   Debian GNU/Linux 13 (trixie)   6.12.118+deb13-cloud-amd64 (amd64)   containerd://1.7.24
+bench-c4-w1   Ready   <none>          20m   v1.37.3   10.188.0.3   <none>   Debian GNU/Linux 13 (trixie)   6.12.118+deb13-cloud-amd64 (amd64)   containerd://1.7.24
+bench-c5-cp   Ready   control-plane   20m   v1.37.3   10.188.0.4   <none>   Debian GNU/Linux 13 (trixie)   6.12.118+deb13-cloud-amd64 (amd64)   containerd://1.7.24
+bench-c5-w1   Ready   <none>          20m   v1.37.3   10.188.0.5   <none>   Debian GNU/Linux 13 (trixie)   6.12.118+deb13-cloud-amd64 (amd64)   containerd://1.7.24
+  bench-queue-c1.service loaded active running [systemd-run] /root/bench/gcp/queue.sh c1 /root/bench/queues/c1.txt
+  bench-queue-c2.service loaded active running [systemd-run] /root/bench/gcp/queue.sh c2 /root/bench/queues/c2.txt
+  bench-queue-c3.service loaded active running [systemd-run] /root/bench/gcp/queue.sh c3 /root/bench/queues/c3.txt
+  bench-queue-c4.service loaded active running [systemd-run] /root/bench/gcp/queue.sh c4 /root/bench/queues/c4.txt
+  bench-queue-c5.service loaded active running [systemd-run] /root/bench/gcp/queue.sh c5 /root/bench/queues/c5.txt

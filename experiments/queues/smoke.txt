@@ -1,0 +1,4 @@
+S1 static smoke01
+S1 dynamic smoke01
+S3 dynamic smoke01
+S3 static smoke01

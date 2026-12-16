@@ -1,0 +1,8 @@
+S1_A25 dynamic run01
+S1_A25 static run01
+S1 static run02
+S1 dynamic run02
+S3 dynamic run02
+S3 static run02
+S2 static run03
+S2 dynamic run03

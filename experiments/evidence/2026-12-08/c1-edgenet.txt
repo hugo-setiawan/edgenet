@@ -1,0 +1,89 @@
+2026-12-08T07:40:40+00:00
+NAMESPACE      NAME                                         READY   STATUS    RESTARTS   AGE     IP            NODE          NOMINATED NODE   READINESS GATES
+cert-manager   cert-manager-64497b768f-r7mfz                1/1     Running   0          16m     10.244.1.3    bench-c1-w1   <none>           <none>
+cert-manager   cert-manager-cainjector-b7d8cdb95-szmbj      1/1     Running   0          16m     10.244.1.2    bench-c1-w1   <none>           <none>
+cert-manager   cert-manager-webhook-58fc97f776-vlk9g        1/1     Running   0          16m     10.244.1.4    bench-c1-w1   <none>           <none>
+edgenet        admission-control-webhook-5895df58c7-d846n   1/1     Running   0          2m31s   10.244.0.12   bench-c1-cp   <none>           <none>
+edgenet        clusterrolerequest-6fdf855cdf-zxvrv          1/1     Running   0          2m32s   10.244.0.10   bench-c1-cp   <none>           <none>
+edgenet        rolerequest-5ccf664b8f-rv7bn                 1/1     Running   0          2m33s   10.244.0.8    bench-c1-cp   <none>           <none>
+edgenet        slice-5997886dfb-blfvv                       1/1     Running   0          2m32s   10.244.0.11   bench-c1-cp   <none>           <none>
+edgenet        sliceclaim-549994c8c-swhf6                   1/1     Running   0          2m32s   10.244.0.9    bench-c1-cp   <none>           <none>
+edgenet        subnamespace-6f58cd5f97-zmmkc                1/1     Running   0          2m33s   10.244.0.6    bench-c1-cp   <none>           <none>
+edgenet        tenant-79c6768fdc-snfnv                      1/1     Running   0          2m33s   10.244.0.5    bench-c1-cp   <none>           <none>
+edgenet        tenantrequest-566484f9f7-cll7k               1/1     Running   0          2m33s   10.244.0.7    bench-c1-cp   <none>           <none>
+edgenet        tenantresourcequota-7cff758c89-bd9qp         1/1     Running   0          2m33s   10.244.0.4    bench-c1-cp   <none>           <none>
+kube-flannel   kube-flannel-ds-fxhl6                        1/1     Running   0          22m     10.182.0.4    bench-c1-w1   <none>           <none>
+kube-flannel   kube-flannel-ds-l6rjb                        1/1     Running   0          23m     10.182.0.3    bench-c1-cp   <none>           <none>
+kube-system    coredns-559f6c778d-jlr6t                     1/1     Running   0          23m     10.244.0.2    bench-c1-cp   <none>           <none>
+kube-system    coredns-559f6c778d-mv726                     1/1     Running   0          23m     10.244.0.3    bench-c1-cp   <none>           <none>
+kube-system    etcd-bench-c1-cp                             1/1     Running   0          23m     10.182.0.3    bench-c1-cp   <none>           <none>
+kube-system    kube-apiserver-bench-c1-cp                   1/1     Running   0          23m     10.182.0.3    bench-c1-cp   <none>           <none>
+kube-system    kube-controller-manager-bench-c1-cp          1/1     Running   0          23m     10.182.0.3    bench-c1-cp   <none>           <none>
+kube-system    kube-proxy-l48v7                             1/1     Running   0          22m     10.182.0.4    bench-c1-w1   <none>           <none>
+kube-system    kube-proxy-wscr2                             1/1     Running   0          23m     10.182.0.3    bench-c1-cp   <none>           <none>
+kube-system    kube-scheduler-bench-c1-cp                   1/1     Running   0          23m     10.182.0.3    bench-c1-cp   <none>           <none>
+kube-system    metrics-server-76558b4bb9-tcvvq              1/1     Running   0          15m     10.244.1.6    bench-c1-w1   <none>           <none>
+NAMESPACE      NAME         REQUEST                         LIMIT   AGE
+a1-197803d8    sub-quota    cpu: 0/300m, memory: 0/1536Mi           65s
+a2-197903d9    sub-quota    cpu: 0/200m, memory: 0/1Gi              59s
+a21-1c6f038c   sub-quota    cpu: 0/200m, memory: 0/1Gi              18s
+b1-197e03da    sub-quota    cpu: 0/300m, memory: 0/1536Mi           50s
+b2-197f03db    sub-quota    cpu: 0/300m, memory: 0/1536Mi           44s
+c1-198403dc    sub-quota    cpu: 0/200m, memory: 0/1Gi              37s
+c2-198503dd    sub-quota    cpu: 0/200m, memory: 0/1Gi              31s
+tenant-a       core-quota   cpu: 0/200m, memory: 0/1Gi              72s
+tenant-b       core-quota   cpu: 0/200m, memory: 0/1Gi              70s
+tenant-c       core-quota   cpu: 0/300m, memory: 0/1536Mi           67s
+Allocatable:
+  cpu:                4
+  ephemeral-storage:  28314386795
+  hugepages-1Gi:      0
+  hugepages-2Mi:      0
+  memory:             16278300Ki
+  pods:               110
+System Info:
+NAME          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+bench-c1-cp   238m         11%      1345Mi          17%         
+bench-c1-w1   39m          0%       682Mi           4%          
+{
+  "a": {
+    "namespace": "tenant-a",
+    "quota": "core-quota"
+  },
+  "a1": {
+    "namespace": "a1-197803d8",
+    "quota": "sub-quota"
+  },
+  "a2": {
+    "namespace": "a2-197903d9",
+    "quota": "sub-quota"
+  },
+  "a21": {
+    "namespace": "a21-1c6f038c",
+    "quota": "sub-quota"
+  },
+  "b": {
+    "namespace": "tenant-b",
+    "quota": "core-quota"
+  },
+  "b1": {
+    "namespace": "b1-197e03da",
+    "quota": "sub-quota"
+  },
+  "b2": {
+    "namespace": "b2-197f03db",
+    "quota": "sub-quota"
+  },
+  "c": {
+    "namespace": "tenant-c",
+    "quota": "core-quota"
+  },
+  "c1": {
+    "namespace": "c1-198403dc",
+    "quota": "sub-quota"
+  },
+  "c2": {
+    "namespace": "c2-198503dd",
+    "quota": "sub-quota"
+  }
+}
